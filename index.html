@@ -1,0 +1,185 @@
+=<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>ENHYPEN</title>
+<style>
+body{margin:0;background:#000;color:#fff;font-family:-apple-system}
+header{text-align:center;padding:14px;font-weight:700;border-bottom:1px solid #222}
+.tabs, .menu, .controls, .search{padding:10px}
+.tabs button,.menu button{padding:6px 12px;border-radius:20px;border:1px solid #333;background:#000;color:#aaa}
+.tabs button.active,.menu button.active{background:#fff;color:#000}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px}
+.card img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px}
+.card.owned img{filter:blur(2px) brightness(.6)}
+.card p{font-size:10px;text-align:center;color:#aaa}
+.section{padding:10px}
+.sub{font-size:12px;color:#aaa;margin-top:10px}
+input,select{width:100%;padding:8px;margin-bottom:6px;background:#000;color:#fff;border:1px solid #333;border-radius:8px}
+.editor{display:none;border-top:1px solid #222;padding:10px}
+.edit .editor{display:block}
+</style>
+</head>
+
+<body>
+<header>ENHYPEN</header>
+
+<div class="tabs" id="tabs"></div>
+<div class="controls"><button onclick="toggleEdit()">수정하기</button></div>
+<div class="menu" id="menu"></div>
+<div class="search"><input id="search" placeholder="검색"></div>
+<div id="content"></div>
+
+<div class="editor">
+  <input id="albumName" placeholder="앨범명">
+  <button onclick="addAlbum()">앨범 추가</button><hr>
+  <select id="albumSelect"></select>
+  <select id="memberSelect">
+    <option>정원</option><option>희승</option><option>제이</option>
+    <option>제이크</option><option>성훈</option><option>선우</option>
+    <option>니키</option><option>유닛/단체</option>
+  </select>
+  <select id="statusSelect">
+    <option value="">상태없음</option>
+    <option>구입</option>
+    <option>양도</option>
+    <option>교환</option>
+  </select>
+  <input id="statusMemo" placeholder="금액 / 트위터 / 교환조건">
+  <input type="file" id="imageInput">
+  <button onclick="addCard()">포카 추가</button>
+</div>
+
+<script>
+let data=JSON.parse(localStorage.getItem("poca"))||[];
+let page="포카",member="전체",edit=false;
+const pages=["포카","구입","양도","교환"];
+const members=["전체","정원","희승","제이","제이크","성훈","선우","니키","유닛/단체"];
+
+const tabs=document.getElementById("tabs");
+pages.forEach(p=>{
+  const b=document.createElement("button");
+  b.innerText=p;
+  if(p===page)b.classList.add("active");
+  b.onclick=()=>{document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("active"));b.classList.add("active");page=p;render();}
+  tabs.appendChild(b);
+});
+
+const menu=document.getElementById("menu");
+members.forEach(m=>{
+  const b=document.createElement("button");
+  b.innerText=m;
+  if(m==="전체")b.classList.add("active");
+  b.onclick=()=>{document.querySelectorAll(".menu button").forEach(x=>x.classList.remove("active"));b.classList.add("active");member=m;render();}
+  menu.appendChild(b);
+});
+
+function toggleEdit(){
+  edit=!edit;
+  document.body.classList.toggle("edit",edit);
+  updateSelect();
+}
+
+function addAlbum(){
+  if(!albumName.value)return;
+  data.push({name:albumName.value,cards:[]});
+  albumName.value="";
+  save();updateSelect();render();
+}
+
+function addCard(){
+  const f=imageInput.files[0];
+  if(!f)return;
+  const r=new FileReader();
+  r.onload=e=>{
+    data[albumSelect.value].cards.push({
+      img:e.target.result,
+      member:memberSelect.value,
+      status:statusSelect.value,
+      progress:statusSelect.value? "예정":"",
+      statusMemo:statusMemo.value,
+      owned:false
+    });
+    statusMemo.value="";
+    save();render();
+  }
+  r.readAsDataURL(f);
+}
+
+function updateSelect(){
+  albumSelect.innerHTML="";
+  data.forEach((a,i)=>{
+    const o=document.createElement("option");
+    o.value=i;o.innerText=a.name;
+    albumSelect.appendChild(o);
+  });
+}
+
+function save(){localStorage.setItem("poca",JSON.stringify(data));}
+
+function render(){
+  content.innerHTML="";
+  data.forEach((a,ai)=>{
+    let cards=a.cards.filter(c=>{
+      if(page!=="포카" && c.status!==page)return false;
+      if(page==="포카" && c.progress==="완료")return false;
+      if(member!=="전체" && c.member!==member)return false;
+      return true;
+    });
+
+    if(!cards.length)return;
+    const s=document.createElement("div");
+    s.className="section";
+    s.innerHTML=`<h4>${a.name}</h4>`;
+
+    if(page==="양도"||page==="교환"){
+      ["예정","완료"].forEach(p=>{
+        const sub=cards.filter(c=>c.progress===p);
+        if(!sub.length)return;
+        s.innerHTML+=`<div class="sub">${page}${p}</div>`;
+        s.appendChild(makeGrid(sub,ai,p));
+      });
+    }else{
+      s.appendChild(makeGrid(cards,ai));
+    }
+    content.appendChild(s);
+  });
+}
+
+function makeGrid(cards,ai){
+  const g=document.createElement("div");
+  g.className="grid";
+  cards.forEach(c=>{
+    const d=document.createElement("div");
+    d.className="card"+(c.owned?" owned":"");
+    d.innerHTML=`
+      <img src="${c.img}">
+      <p>${page!=="포카"?c.statusMemo:""}</p>
+      ${edit && c.status?`
+      <select onchange="cProgress(this,'${ai}',${data[ai].cards.indexOf(c)})">
+        <option ${c.progress==="예정"?"selected":""}>예정</option>
+        <option ${c.progress==="완료"?"selected":""}>완료</option>
+      </select>
+      <input value="${c.statusMemo}" onchange="cMemo(this,'${ai}',${data[ai].cards.indexOf(c)})">
+      `:""}
+    `;
+    d.onclick=()=>{if(!edit){c.owned=!c.owned;save();render();}}
+    g.appendChild(d);
+  });
+  return g;
+}
+
+function cProgress(el,ai,ci){
+  data[ai].cards[ci].progress=el.value;
+  save();render();
+}
+function cMemo(el,ai,ci){
+  data[ai].cards[ci].statusMemo=el.value;
+  save();
+}
+
+render();
+</script>
+</body>
+</html>
+
